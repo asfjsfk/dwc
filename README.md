@@ -13,12 +13,7 @@ A Vencord plugin that marks ratted, beamed and otherwise compromised accounts wi
 Entries live in `dwc.txt`, one per line:
 
 ```
-id | name | badges | reason | source
+id | name | reason | source
 ```
 
-- Leave `id` empty and use `@username` as the name to match by username.
-- `badges` is a comma separated list of file names from the `badges` folder, for example `ruby.png, earlysupporter.png, discordboost9.svg`.
-
-## Credits
-
-Badge icons come from [Fmasterpro27/Discord-badges](https://github.com/Fmasterpro27/Discord-badges) under the MIT License, see `badges/LICENSE`.
+Leave `id` empty and use `@username` as the name to match by username.

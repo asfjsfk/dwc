@@ -6,7 +6,7 @@ import { useEffect, UserStore, useRef } from "@webpack/common";
 
 const Native = VencordNative.pluginHelpers.DWCprofile as PluginNative<typeof import("./native")>;
 
-interface DWCEntry { name: string; badges: string; reason: string; source: string; }
+interface DWCEntry { name: string; reason: string; source: string; }
 
 let byId = new Map<string, DWCEntry>();
 let byName = new Map<string, DWCEntry>();
@@ -34,10 +34,9 @@ function parse(text: string) {
     for (const raw of text.split(/\r?\n/)) {
         const line = raw.trim();
         if (!line || line.startsWith("#")) continue;
-        const [id, name, badges, reason, ...rest] = line.split("|").map(s => s.trim());
+        const [id, name, reason, ...rest] = line.split("|").map(s => s.trim());
         const entry: DWCEntry = {
             name: name || "",
-            badges: badges || "",
             reason: reason || "No reason given",
             source: rest.join(" | ") || "Unknown"
         };
@@ -97,45 +96,10 @@ function Text({ variant, style, children }: { variant: string; color?: string; s
     return <div style={{ ...TEXT_STYLES[variant], ...style }}>{children}</div>;
 }
 
-const BADGE_NAMES: Record<string, string> = {
-    bronze: "Nitro Bronze",
-    silver: "Nitro Silver",
-    gold: "Nitro Gold",
-    platinum: "Nitro Platinum",
-    diamond: "Nitro Diamond",
-    emerald: "Nitro Emerald",
-    ruby: "Nitro Ruby",
-    opal: "Nitro Opal",
-    earlysupporter: "Early Supporter",
-    discordmod: "Discord Mod",
-    hypesquadevents: "HypeSquad Events",
-    hypesquadbravery: "HypeSquad Bravery",
-    hypesquadbrilliance: "HypeSquad Brilliance",
-    hypesquadbalance: "HypeSquad Balance",
-    discordstaff: "Discord Staff",
-    discordpartner: "Discord Partner",
-    activedeveloper: "Active Developer",
-    discordbotdev: "Early Verified Bot Developer",
-    discordbughunter1: "Bug Hunter",
-    discordbughunter2: "Bug Hunter Gold",
-    certifiedmod: "Certified Moderator",
-    discordnitro: "Nitro",
-    username: "Original Username",
-    orb: "Orbs",
-    quest: "Quest"
-};
-
-function badgeLabel(file: string) {
-    const stem = file.replace(/\.\w+$/, "");
-    return BADGE_NAMES[stem] ?? stem.replace(/^discordboost(\d)$/, "Server Boost $1");
-}
-
 function DWCModal({ userId, rootProps }: { userId: string; rootProps: any; }) {
     const entry = lookup(userId);
     const user = UserStore.getUser(userId);
     const name = user?.globalName || user?.username || entry?.name || userId;
-    const badgeBase = settings.store.listUrl.replace(/[^/]*$/, "badges/");
-    const badgeFiles = (entry?.badges ?? "").split(",").map(s => s.trim()).filter(Boolean);
 
     return (
         <ModalRoot {...rootProps} size={ModalSize.SMALL}>
@@ -153,23 +117,6 @@ function DWCModal({ userId, rootProps }: { userId: string; rootProps: any; }) {
                         <Text variant="eyebrow" color="header-secondary">REASON</Text>
                         <Text variant="text-md/normal">{entry?.reason}</Text>
                     </div>
-                    {badgeFiles.length > 0 && (
-                        <div>
-                            <Text variant="eyebrow" color="header-secondary">BADGES</Text>
-                            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-                                {badgeFiles.map(file => (
-                                    <img
-                                        key={file}
-                                        src={badgeBase + file}
-                                        title={badgeLabel(file)}
-                                        alt={badgeLabel(file)}
-                                        width={28}
-                                        height={28}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    )}
                     <div>
                         <Text variant="eyebrow" color="header-secondary">SOURCE</Text>
                         <Text variant="text-md/normal">{entry?.source}</Text>
@@ -226,17 +173,13 @@ function DWCMarker({ userId, scope }: { userId: string; scope: "message" | "memb
     return <span ref={ref} data-dwc-marker style={{ display: "none" }} />;
 }
 
-function DWCBadge({ userId }: { userId: string; }) {
-    return (
-        <span
-            title="DWC"
-            onClick={() => openDWC(userId)}
-            style={pillStyle({ marginLeft: "2px" }) as any}
-        >
-            DWC
-        </span>
-    );
+function badgeIcon() {
+    const solid = settings.store.style !== "outline";
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="4" fill="${solid ? "#ed4245" : "#ffffff"}" stroke="#ed4245" stroke-width="1.5"/><text x="12" y="15.2" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="8" fill="${solid ? "#ffffff" : "#ed4245"}">DWC</text></svg>`;
+    return "data:image/svg+xml;base64," + btoa(svg);
 }
+
+let profileBadge: any;
 
 export default definePlugin({
     name: "DWCprofile",
@@ -246,19 +189,23 @@ export default definePlugin({
     settings,
 
     async start() {
-        addProfileBadge({
+        profileBadge = {
+            id: "dwc-profile",
             key: "dwc-profile",
+            description: "DWC",
+            iconSrc: badgeIcon(),
             position: BadgePosition.END,
-            shouldShow: ({ userId }) => isDWC(userId),
-            component: DWCBadge as any
-        } as any);
+            shouldShow: ({ userId }: any) => isDWC(userId),
+            onClick: (_: any, props: any) => openDWC(props.userId)
+        };
+        addProfileBadge(profileBadge);
 
         await refresh();
         timer = setInterval(refresh, 30 * 60 * 1000);
     },
 
     stop() {
-        removeProfileBadge({ key: "dwc-profile" } as any);
+        removeProfileBadge(profileBadge);
         clearInterval(timer);
         byId.clear();
         byName.clear();
