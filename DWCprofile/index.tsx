@@ -2,7 +2,7 @@ import { addProfileBadge, BadgePosition, removeProfileBadge } from "@api/Badges"
 import { definePluginSettings } from "@api/Settings";
 import { ModalCloseButton, ModalContent, ModalHeader, ModalRoot, ModalSize, openModal } from "@utils/modal";
 import definePlugin, { OptionType, PluginNative } from "@utils/types";
-import { Text, useEffect, UserStore, useRef } from "@webpack/common";
+import { useEffect, UserStore, useRef } from "@webpack/common";
 
 const Native = VencordNative.pluginHelpers.DWCprofile as PluginNative<typeof import("./native")>;
 
@@ -84,6 +84,17 @@ function pillStyle(extra: Partial<CSSStyleDeclaration> = {}): Partial<CSSStyleDe
         flexShrink: "0",
         ...extra
     };
+}
+
+const TEXT_STYLES: Record<string, React.CSSProperties> = {
+    "heading-lg/semibold": { fontSize: 20, fontWeight: 600, color: "var(--header-primary)" },
+    "text-md/semibold": { fontSize: 16, fontWeight: 600, color: "var(--header-primary)" },
+    "text-md/normal": { fontSize: 14, fontWeight: 400, color: "var(--text-normal)" },
+    eyebrow: { fontSize: 12, fontWeight: 700, letterSpacing: "0.02em", textTransform: "uppercase", color: "var(--header-secondary)" }
+};
+
+function Text({ variant, style, children }: { variant: string; color?: string; style?: React.CSSProperties; children?: any; }) {
+    return <div style={{ ...TEXT_STYLES[variant], ...style }}>{children}</div>;
 }
 
 const BADGE_NAMES: Record<string, string> = {
