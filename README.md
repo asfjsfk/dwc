@@ -13,7 +13,9 @@ A Vencord plugin that marks ratted, beamed and otherwise compromised accounts wi
 Entries live in `dwc.txt`, one per line:
 
 ```
-id | name | reason | source
+id | name | reason | source | date
 ```
 
-Leave `id` empty and use `@username` as the name to match by username.
+- Leave `id` empty and use `@username` as the name to match by username.
+- `date` is optional.
+- An account can have several entries, all of them are shown in the card.

@@ -6,11 +6,12 @@ import { useEffect, UserStore, useRef } from "@webpack/common";
 
 const Native = VencordNative.pluginHelpers.DWCprofile as PluginNative<typeof import("./native")>;
 
-interface DWCEntry { name: string; reason: string; source: string; }
+interface DWCEntry { name: string; reason: string; source: string; date: string; }
 
-let byId = new Map<string, DWCEntry>();
-let byName = new Map<string, DWCEntry>();
+let byId = new Map<string, DWCEntry[]>();
+let byName = new Map<string, DWCEntry[]>();
 let timer: ReturnType<typeof setInterval> | undefined;
+let profileBadge: any;
 
 const settings = definePluginSettings({
     listUrl: {
@@ -28,20 +29,27 @@ const settings = definePluginSettings({
     }
 });
 
+function push(map: Map<string, DWCEntry[]>, key: string, entry: DWCEntry) {
+    const list = map.get(key);
+    if (list) list.push(entry);
+    else map.set(key, [entry]);
+}
+
 function parse(text: string) {
-    const ids = new Map<string, DWCEntry>();
-    const names = new Map<string, DWCEntry>();
+    const ids = new Map<string, DWCEntry[]>();
+    const names = new Map<string, DWCEntry[]>();
     for (const raw of text.split(/\r?\n/)) {
         const line = raw.trim();
         if (!line || line.startsWith("#")) continue;
-        const [id, name, reason, ...rest] = line.split("|").map(s => s.trim());
+        const [id, name, reason, source, date] = line.split("|").map(s => s.trim());
         const entry: DWCEntry = {
             name: name || "",
             reason: reason || "No reason given",
-            source: rest.join(" | ") || "Unknown"
+            source: source || "Unknown",
+            date: date || ""
         };
-        if (/^\d{15,22}$/.test(id)) ids.set(id, entry);
-        else if (name?.startsWith("@") && name.length > 1) names.set(name.slice(1).toLowerCase(), entry);
+        if (/^\d{15,22}$/.test(id)) push(ids, id, entry);
+        else if (name?.startsWith("@") && name.length > 1) push(names, name.slice(1).toLowerCase(), entry);
     }
     return { ids, names };
 }
@@ -54,12 +62,12 @@ async function refresh() {
     byName = names;
 }
 
-function lookup(id?: string): DWCEntry | undefined {
+function lookup(id?: string): DWCEntry[] | undefined {
     if (!id) return undefined;
     return byId.get(id) ?? byName.get(UserStore.getUser(id)?.username?.toLowerCase() ?? "");
 }
 
-const isDWC = (id?: string) => !!lookup(id);
+const isDWC = (id?: string) => !!lookup(id)?.length;
 
 function pillStyle(extra: Partial<CSSStyleDeclaration> = {}): Partial<CSSStyleDeclaration> {
     const solid = settings.store.style !== "outline";
@@ -69,14 +77,17 @@ function pillStyle(extra: Partial<CSSStyleDeclaration> = {}): Partial<CSSStyleDe
         justifyContent: "center",
         background: solid ? "#ed4245" : "#ffffff",
         color: solid ? "#ffffff" : "#ed4245",
-        border: "1px solid #ed4245",
-        borderRadius: "4px",
-        padding: "0 5px",
-        height: "15px",
-        fontSize: "10px",
+        border: "none",
+        outline: "none",
+        boxShadow: "none",
+        borderRadius: "0.3em",
+        padding: "0 0.5em",
+        height: "1.5em",
+        fontSize: "0.62em",
         fontWeight: "700",
-        lineHeight: "15px",
-        letterSpacing: "0.3px",
+        lineHeight: "1.5em",
+        letterSpacing: "0.02em",
+        marginRight: "0.55em",
         cursor: "pointer",
         userSelect: "none",
         verticalAlign: "middle",
@@ -86,10 +97,10 @@ function pillStyle(extra: Partial<CSSStyleDeclaration> = {}): Partial<CSSStyleDe
 }
 
 const TEXT_STYLES: Record<string, React.CSSProperties> = {
-    "heading-lg/semibold": { fontSize: 20, fontWeight: 600, color: "var(--header-primary)" },
-    "text-md/semibold": { fontSize: 16, fontWeight: 600, color: "var(--header-primary)" },
-    "text-md/normal": { fontSize: 14, fontWeight: 400, color: "var(--text-normal)" },
-    eyebrow: { fontSize: 12, fontWeight: 700, letterSpacing: "0.02em", textTransform: "uppercase", color: "var(--header-secondary)" }
+    "heading-lg/semibold": { fontSize: 20, fontWeight: 600, color: "var(--header-primary, #f2f3f5)" },
+    "text-md/semibold": { fontSize: 16, fontWeight: 600, color: "var(--header-primary, #f2f3f5)" },
+    "text-md/normal": { fontSize: 14, fontWeight: 400, lineHeight: "20px", color: "var(--text-default, var(--text-normal, #dbdee1))", wordBreak: "break-word" },
+    eyebrow: { fontSize: 12, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: 2, color: "var(--text-muted, var(--header-secondary, #b5bac1))" }
 };
 
 function Text({ variant, style, children }: { variant: string; color?: string; style?: React.CSSProperties; children?: any; }) {
@@ -97,9 +108,9 @@ function Text({ variant, style, children }: { variant: string; color?: string; s
 }
 
 function DWCModal({ userId, rootProps }: { userId: string; rootProps: any; }) {
-    const entry = lookup(userId);
+    const entries = lookup(userId) ?? [];
     const user = UserStore.getUser(userId);
-    const name = user?.globalName || user?.username || entry?.name || userId;
+    const name = user?.globalName || user?.username || entries[0]?.name || userId;
 
     return (
         <ModalRoot {...rootProps} size={ModalSize.SMALL}>
@@ -108,19 +119,29 @@ function DWCModal({ userId, rootProps }: { userId: string; rootProps: any; }) {
                 <ModalCloseButton onClick={rootProps.onClose} />
             </ModalHeader>
             <ModalContent>
-                <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "8px 0 18px" }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 18, padding: "8px 0 18px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={pillStyle({ cursor: "default", height: "20px", fontSize: "12px", padding: "0 7px" }) as any}>DWC</span>
+                        <span style={pillStyle({ cursor: "default", height: "20px", lineHeight: "20px", fontSize: "12px", padding: "0 8px", marginRight: "0" }) as any}>DWC</span>
                         <Text variant="text-md/semibold">{name}</Text>
                     </div>
-                    <div>
-                        <Text variant="eyebrow" color="header-secondary">REASON</Text>
-                        <Text variant="text-md/normal">{entry?.reason}</Text>
-                    </div>
-                    <div>
-                        <Text variant="eyebrow" color="header-secondary">SOURCE</Text>
-                        <Text variant="text-md/normal">{entry?.source}</Text>
-                    </div>
+                    {entries.map((entry, i) => (
+                        <div key={i} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                            <div>
+                                <Text variant="eyebrow">Reason</Text>
+                                <Text variant="text-md/normal">{entry.reason}</Text>
+                            </div>
+                            <div>
+                                <Text variant="eyebrow">Source</Text>
+                                <Text variant="text-md/normal">{entry.source}</Text>
+                            </div>
+                            {entry.date && (
+                                <div>
+                                    <Text variant="eyebrow">Date</Text>
+                                    <Text variant="text-md/normal">{entry.date}</Text>
+                                </div>
+                            )}
+                        </div>
+                    ))}
                 </div>
             </ModalContent>
         </ModalRoot>
@@ -159,7 +180,7 @@ function DWCMarker({ userId, scope }: { userId: string; scope: "message" | "memb
         pill.textContent = "DWC";
         pill.dataset.dwcPill = userId;
         pill.title = "DWC";
-        Object.assign(pill.style, pillStyle({ marginRight: "4px" }));
+        Object.assign(pill.style, pillStyle());
         pill.addEventListener("click", e => {
             e.preventDefault();
             e.stopPropagation();
@@ -175,11 +196,9 @@ function DWCMarker({ userId, scope }: { userId: string; scope: "message" | "memb
 
 function badgeIcon() {
     const solid = settings.store.style !== "outline";
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="4" fill="${solid ? "#ed4245" : "#ffffff"}" stroke="#ed4245" stroke-width="1.5"/><text x="12" y="15.2" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="8" fill="${solid ? "#ffffff" : "#ed4245"}">DWC</text></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="0" y="4" width="24" height="16" rx="4" fill="${solid ? "#ed4245" : "#ffffff"}"/><text x="12" y="15.4" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="9" fill="${solid ? "#ffffff" : "#ed4245"}">DWC</text></svg>`;
     return "data:image/svg+xml;base64," + btoa(svg);
 }
-
-let profileBadge: any;
 
 export default definePlugin({
     name: "DWCprofile",
@@ -195,6 +214,7 @@ export default definePlugin({
             description: "DWC",
             iconSrc: badgeIcon(),
             position: BadgePosition.END,
+            props: { style: { border: "none", outline: "none", background: "none", boxShadow: "none" } },
             shouldShow: ({ userId }: any) => isDWC(userId),
             onClick: (_: any, props: any) => openDWC(props.userId)
         };
